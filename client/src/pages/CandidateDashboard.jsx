@@ -1,104 +1,160 @@
 // client/src/pages/CandidateDashboard.jsx
-import React, { useState, useEffect } from 'react';
 
-// Mock data - This will come from our API (GET /api/applications/my)
-const mockApplications = [
-  {
-    _id: '1',
-    jobId: { title: 'Python Developer', description: 'Build awesome things with Python.' },
-    status: 'Pending',
-    assignedLPA: 0,
-    appliedAt: '2025-11-01T10:00:00Z'
-  },
-  {
-    _id: '2',
-    jobId: { title: 'Software Engineer', description: 'Join our core engineering team.' },
-    status: 'Accepted',
-    assignedLPA: 14,
-    appliedAt: '2025-10-28T09:00:00Z'
-  },
-  {
-    _id: '3',
-    jobId: { title: 'Data Scientist', description: 'Analyze big data...' },
-    status: 'Rejected',
-    assignedLPA: 0,
-    appliedAt: '2025-10-25T14:30:00Z'
-  },
-];
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Container,
+  Typography,
+  Paper,
+  Box,
+  CircularProgress,
+  List,
+  ListItem,
+  ListItemText,
+  Divider,
+  Chip,
+  Alert
+} from '@mui/material';
+import { useAuth } from '../context/AuthContext'; // Import useAuth
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 function CandidateDashboard() {
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  
+  const { user, token } = useAuth(); // Get user and token
+  const navigate = useNavigate();
 
+  // --- 1. Redirect if not a Candidate ---
   useEffect(() => {
-    // --- We will add the API call to /api/applications/my here ---
-    // This call must include the user's auth token
-    setLoading(true);
-    // Simulate API call
-    setTimeout(() => {
-      setApplications(mockApplications);
+    if (user === null) {
+      // If user is null (still loading or not logged in), check token
+      if (!token) {
+         navigate('/login');
+      }
+    } else if (user.role !== 'Candidate') {
+      navigate('/login'); // Redirect to login if loaded and not a Candidate
+    }
+  }, [user, token, navigate]);
+
+  // --- 2. Fetch real application data ---
+  useEffect(() => {
+    const fetchMyApplications = async () => {
+      // Don't fetch if we know we're not a candidate
+      if (!token || (user && user.role !== 'Candidate')) {
+        setLoading(false);
+        return; 
+      }
+
+      setLoading(true);
+      setError('');
+      try {
+        const res = await fetch(`${API_URL}/api/applications/my`, {
+          headers: {
+            'x-auth-token': token, // Send the token
+          },
+        });
+        
+        const data = await res.json();
+        
+        if (res.ok) {
+          setApplications(data);
+        } else {
+          setError(data.msg || 'Failed to fetch your applications.');
+        }
+      } catch (err) {
+        setError('Server error while fetching applications.');
+      }
       setLoading(false);
-    }, 1000);
-  }, []);
+    };
+
+    // Only run the fetch if we have a token
+    if (token) {
+        fetchMyApplications();
+    }
+  }, [token, user]); // Re-run when token or user object changes
 
   // Helper to format the status with colors
-  const getStatusBadge = (status) => {
+  const getStatusColor = (status) => {
     switch (status) {
       case 'Accepted':
-        return 'bg-green-100 text-green-800';
+        return 'success';
       case 'Rejected':
-        return 'bg-red-100 text-red-800';
+        return 'error';
       default:
-        return 'bg-yellow-100 text-yellow-800';
+        return 'warning';
     }
   };
 
-  return (
-    <div className="max-w-4xl mx-auto py-12 px-4">
-      <h1 className="text-3xl font-bold text-gray-900 mb-8">
-        My Applications
-      </h1>
+  if (loading) {
+    return (
+      <Container maxWidth="md" sx={{ textAlign: 'center', p: 4 }}>
+        <CircularProgress />
+        <Typography sx={{ mt: 2 }}>Loading your applications...</Typography>
+      </Container>
+    );
+  }
 
-      <div className="bg-white shadow overflow-hidden sm:rounded-md">
-        <ul role="list" className="divide-y divide-gray-200">
-          {loading ? (
-            <p className="text-center py-5">Loading your applications...</p>
-          ) : applications.length > 0 ? (
-            applications.map((app) => (
-              <li key={app._id} className="p-4 sm:p-6">
-                <div className="flex items-center justify-between">
-                  <p className="text-lg font-medium text-indigo-600 truncate">
-                    {app.jobId.title}
-                  </p>
-                  <span
-                    className={`px-3 py-1 inline-flex text-xs font-semibold rounded-full ${getStatusBadge(app.status)}`}
-                  >
-                    {app.status}
-                  </span>
-                </div>
-                <p className="mt-2 text-sm text-gray-600">
-                  {app.jobId.description.substring(0, 100)}...
-                </p>
-                <div className="mt-4 flex justify-between items-end">
-                  <p className="text-sm text-gray-500">
-                    Applied on: {new Date(app.appliedAt).toLocaleDateString()}
-                  </p>
-                  {app.status === 'Accepted' && (
-                    <p className="text-lg font-bold text-green-600">
-                      Offer: {app.assignedLPA} LPA
-                    </p>
-                  )}
-                </div>
-              </li>
-            ))
-          ) : (
-            <p className="text-center py-5 text-gray-500">
-              You have not applied to any jobs yet.
-            </p>
-          )}
-        </ul>
-      </div>
-    </div>
+  return (
+    <Container maxWidth="md">
+      <Paper sx={{ mt: 4, p: 4, borderRadius: 2 }}>
+        <Typography component="h1" variant="h4" gutterBottom>
+          My Applications
+        </Typography>
+
+        {error && <Alert severity="error" sx={{ my: 2 }}>{error}</Alert>}
+
+        {!error && (
+          <List>
+            {applications.length > 0 ? (
+              applications.map((app, index) => (
+                <React.Fragment key={app._id}>
+                  <ListItem alignItems="flex-start" sx={{ p: 2 }}>
+                    <ListItemText
+                      primary={
+                        <Typography variant="h6" color="primary.main">
+                          {/* Safely check if jobId exists before accessing title */}
+                          {app.jobId ? app.jobId.title : 'Deleted Job'}
+                        </Typography>
+                      }
+                      secondary={
+                        <>
+                          <Typography component="span" variant="body2" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+                            {app.jobId ? app.jobId.description : 'Job description not available.'}
+                          </Typography>
+                          <Typography component="span" variant="body2" color="text.primary" sx={{ mt: 2, display: 'block' }}>
+                            Applied on: {new Date(app.createdAt).toLocaleDateString()}
+                          </Typography>
+                        </>
+                      }
+                    />
+                    <Box sx={{ textAlign: 'right', minWidth: 120 }}>
+                      <Chip 
+                        label={app.status} 
+                        color={getStatusColor(app.status)}
+                        sx={{ mb: 1 }}
+                      />
+                      {app.status === 'Accepted' && (
+                        <Typography variant="body2" color="success.main" sx={{ fontWeight: 'bold' }}>
+                          Offer: {app.assignedLPA} LPA
+                        </Typography>
+                      )}
+                    </Box>
+                  </ListItem>
+                  {index < applications.length - 1 && <Divider component="li" />}
+                </React.Fragment>
+              ))
+            ) : (
+              <Typography align="center" sx={{ p: 4, color: 'text.secondary' }}>
+                You have not applied to any jobs yet.
+              </Typography>
+            )}
+          </List>
+        )}
+      </Paper>
+    </Container>
   );
 }
 

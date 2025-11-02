@@ -1,80 +1,125 @@
-// client/src/pages/JobListPage.jsx
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import axios from 'axios';
+import { Link as RouterLink } from 'react-router-dom';
+import {
+  Container,
+  Typography,
+  Paper,
+  Box,
+  Button,
+  List,
+  ListItem,
+  ListItemText,
+  Divider,
+  CircularProgress
+} from '@mui/material';
+import { useAuth } from '../context/AuthContext'; // Import useAuth
 
-// Get the API URL from our .env.local file
 const API_URL = import.meta.env.VITE_API_URL;
 
 function JobListPage() {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const { user } = useAuth(); // Get user to check if they are a Candidate
 
   useEffect(() => {
-    // Fetch all jobs from the backend when the page loads
     const fetchJobs = async () => {
       try {
         setLoading(true);
-        const res = await axios.get(`${API_URL}/api/jobs`);
-        setJobs(res.data);
-        setLoading(false);
-      } catch (error) {
-        console.error('Error fetching jobs:', error);
-        setLoading(false);
+        setError('');
+        const res = await fetch(`${API_URL}/api/jobs`);
+        const data = await res.json();
+        
+        if (res.ok) {
+          setJobs(data);
+        } else {
+          setError(data.msg || 'Failed to fetch jobs.');
+        }
+      } catch (err) {
+        setError('Server error while fetching jobs.');
       }
+      setLoading(false);
     };
 
     fetchJobs();
   }, []); // The empty array means this runs once on page load
 
-  if (loading) {
-    return <div className="text-center py-10">Loading jobs...</div>;
-  }
-
   return (
-    <div className="max-w-4xl mx-auto py-12 px-4">
-      <h1 className="text-3xl font-bold text-center text-gray-900 mb-8">
-        Current Job Openings
-      </h1>
-      
-      <div className="bg-white shadow overflow-hidden sm:rounded-md">
-        <ul role="list" className="divide-y divide-gray-200">
-          {jobs.length > 0 ? (
-            jobs.map((job) => (
-              <li key={job._id}>
-                <div className="px-4 py-5 sm:px-6 hover:bg-gray-50">
-                  <div className="flex items-center justify-between">
-                    <p className="text-lg font-medium text-indigo-600 truncate">
-                      {job.title}
-                    </p>
-                    <div className="ml-2 flex-shrink-0 flex">
-                      <Link
-                        to={`/apply/${job._id}`} // We'll make this route later
-                        className="px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-600 hover:bg-indigo-700"
-                      >
-                        Apply Now
-                      </Link>
-                    </div>
-                  </div>
-                  <div className="mt-2 sm:flex sm:justify-between">
-                    <div className="sm:flex">
-                      <p className="flex items-center text-sm text-gray-500">
-                        {job.description.substring(0, 100)}...
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </li>
-            ))
-          ) : (
-            <p className="text-center py-5 text-gray-500">
-              No job openings at this time.
-            </p>
-          )}
-        </ul>
-      </div>
-    </div>
+    <Container maxWidth="md">
+      <Paper sx={{ mt: 4, p: 4, borderRadius: 2 }}>
+        <Typography component="h1" variant="h4" gutterBottom align="center">
+          Current Job Openings
+        </Typography>
+
+        {loading && (
+          <Box sx={{ display: 'flex', justifyContent: 'center', my: 4 }}>
+            <CircularProgress />
+          </Box>
+        )}
+
+        {error && (
+          <Typography color="error" align="center" sx={{ my: 4 }}>
+            {error}
+          </Typography>
+        )}
+
+        {!loading && !error && (
+          <List>
+            {jobs.length > 0 ? (
+              jobs.map((job, index) => (
+                <React.Fragment key={job._id}>
+                  <ListItem alignItems="flex-start" sx={{ p: 2 }}>
+                    <ListItemText
+                      primary={
+                        <Typography variant="h6" color="primary.main">
+                          {job.title}
+                        </Typography>
+                      }
+                      secondary={
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                          {job.description}
+                        </Typography>
+                      }
+                    />
+                    <Box sx={{ ml: 2, minWidth: 100, textAlign: 'right' }}>
+                      {/* Only show "Apply" if user is logged in AND is a Candidate */}
+                      {user && user.role === 'Candidate' && (
+                        <Button
+                          component={RouterLink}
+                          to={`/apply/${job._id}`}
+                          variant="contained"
+                          color="primary"
+                        >
+                          Apply Now
+                        </Button>
+                      )}
+                      {/* Show "Login to Apply" if not logged in */}
+                      {!user && (
+                         <Button
+                          component={RouterLink}
+                          to={`/login`}
+                          variant="outlined"
+                          color="primary"
+                        >
+                          Login to Apply
+                        </Button>
+                      )}
+                    </Box>
+                  </ListItem>
+                  {index < jobs.length - 1 && <Divider component="li" />}
+                </React.Fragment>
+              ))
+            ) : (
+              <Typography align="center" sx={{ p: 4 }}>
+                No job openings at this time.
+              </Typography>
+            )}
+          </List>
+        )}
+      </Paper>
+    </Container>
   );
 }
 
 export default JobListPage;
+

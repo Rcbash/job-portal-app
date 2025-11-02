@@ -1,15 +1,40 @@
-// client/src/pages/ApplyJobPage.jsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import {
+  Container,
+  Typography,
+  Paper,
+  Box,
+  Button,
+  Alert,
+  CircularProgress
+} from '@mui/material';
+import { useAuth } from '../context/AuthContext';
+
+const API_URL = import.meta.env.VITE_API_URL;
 
 function ApplyJobPage() {
   const [resume, setResume] = useState(null);
   const [profilePhoto, setProfilePhoto] = useState(null);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   
   const { jobId } = useParams(); // Gets the job's ID from the URL
+  const { user, token } = useAuth(); // Get user info and token
   const navigate = useNavigate(); // To redirect after applying
+
+  // Redirect if not a Candidate
+  useEffect(() => {
+    if (user === null) {
+      // If user is null (still loading or not logged in), check token
+      if (!token) {
+         navigate('/login');
+      }
+    } else if (user.role !== 'Candidate') {
+      navigate('/login'); // Redirect to login if loaded and not a Candidate
+    }
+  }, [user, token, navigate]);
 
   const onResumeChange = (e) => {
     setResume(e.target.files[0]);
@@ -21,14 +46,15 @@ function ApplyJobPage() {
 
   const onSubmit = async (e) => {
     e.preventDefault();
+    setError('');
+    setSuccess('');
     
     if (!resume) {
-      setError('A resume file (PDF, DOCX) is required.');
+      setError('A resume file (PDF, DOCX, etc.) is required.');
       return;
     }
 
     setLoading(true);
-    setError('');
 
     // FormData is required for sending files
     const formData = new FormData();
@@ -37,91 +63,112 @@ function ApplyJobPage() {
       formData.append('profilePhoto', profilePhoto);
     }
     
-    // --- We will add the API call to /api/applications/apply/:jobId here ---
-    // This call must include the user's auth token in the headers.
-    
-    console.log('Applying for job:', jobId);
-    console.log('Resume file:', resume.name);
-    console.log('Photo file:', profilePhoto ? profilePhoto.name : 'None');
-
-    // Simulate API call
-    setTimeout(() => {
+    try {
+      const res = await fetch(`${API_URL}/api/applications/apply/${jobId}`, {
+        method: 'POST',
+        headers: {
+          'x-auth-token': token, // Send the auth token
+          // 'Content-Type' is NOT set here; 'multipart/form-data' is set automatically by browser
+        },
+        body: formData, // Send the form data
+      });
+      
+      const data = await res.json();
       setLoading(false);
-      alert('Application submitted successfully! (WIP)');
-      // On success, we'll send them to their dashboard
-      // navigate('/dashboard/candidate');
-    }, 2000);
+
+      if (res.ok) {
+        setSuccess('Application submitted successfully! Redirecting...');
+        setTimeout(() => {
+          navigate('/dashboard/candidate'); // Redirect to candidate dashboard
+        }, 2000);
+      } else {
+        setError(data.msg || 'Application failed. You may have already applied for this job.');
+      }
+      
+    } catch (err) {
+      setLoading(false);
+      setError('Server error. Please try again later.');
+    }
   };
+  
+  // Show loading or redirecting message while checking auth
+  if (!user) {
+    return <Typography sx={{p: 4}}>Loading or redirecting...</Typography>;
+  }
 
   return (
-    <div className="max-w-lg mx-auto py-12 px-4">
-      <h1 className="text-3xl font-bold text-center text-gray-900 mb-8">
-        Apply for Job
-      </h1>
-      <p className="text-center text-gray-600 mb-6">
-        You are applying for job ID: {jobId}
-      </p>
+    <Container maxWidth="sm">
+      <Paper sx={{ mt: 4, p: 4, borderRadius: 2 }}>
+        <Typography component="h1" variant="h4" gutterBottom align="center">
+          Apply for Job
+        </Typography>
+        <Typography align="center" color="text.secondary" sx={{ mb: 2 }}>
+          (Job ID: {jobId})
+        </Typography>
 
-      <form onSubmit={onSubmit} className="bg-white shadow sm:rounded-lg p-6 space-y-6">
-        {/* Resume Upload */}
-        <div>
-          <label htmlFor="resume" className="block text-sm font-medium text-gray-700">
-            Resume (Required)
-          </label>
-          <p className="text-xs text-gray-500 mb-2">PDF, DOC, DOCX, JPG, PNG</p>
-          <input
-            type="file"
-            name="resume"
-            id="resume"
-            onChange={onResumeChange}
-            required
-            className="mt-1 block w-full text-sm text-gray-500
-                       file:mr-4 file:py-2 file:px-4
-                       file:rounded-md file:border-0
-                       file:text-sm file:font-semibold
-                       file:bg-indigo-50 file:text-indigo-700
-                       hover:file:bg-indigo-100"
-          />
-        </div>
+        <Box component="form" onSubmit={onSubmit} sx={{ mt: 3 }}>
+          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+          {success && <Alert severity="success" sx={{ mb: 2 }}>{success}</Alert>}
 
-        {/* Profile Photo Upload */}
-        <div>
-          <label htmlFor="profilePhoto" className="block text-sm font-medium text-gray-700">
-            Profile Photo (Optional)
-          </label>
-          <p className="text-xs text-gray-500 mb-2">JPG, PNG, JPEG</p>
-          <input
-            type="file"
-            name="profilePhoto"
-            id="profilePhoto"
-            onChange={onPhotoChange}
-            className="mt-1 block w-full text-sm text-gray-500
-                       file:mr-4 file:py-2 file:px-4
-                       file:rounded-md file:border-0
-                       file:text-sm file:font-semibold
-                       file:bg-indigo-50 file:text-indigo-700
-                       hover:file:bg-indigo-100"
-          />
-        </div>
-        
-        {error && (
-          <div className="text-red-500 text-sm text-center">
-            {error}
+          {/* Resume Upload */}
+          <Box sx={{ mb: 3 }}>
+            <Button
+              variant="outlined"
+              component="label"
+              fullWidth
+            >
+              {resume ? `Resume: ${resume.name}` : 'Upload Resume (Required)'}
+              <input
+                type="file"
+                name="resume"
+                id="resume"
+                onChange={onResumeChange}
+                hidden
+                required
+              />
+            </Button>
+            <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 1 }}>
+              PDF, DOC, DOCX, JPG, PNG
+            </Typography>
+          </Box>
+
+          {/* Profile Photo Upload */}
+          <Box sx={{ mb: 3 }}>
+            <Button
+              variant="outlined"
+              component="label"
+              fullWidth
+            >
+              {profilePhoto ? `Photo: ${profilePhoto.name}` : 'Upload Profile Photo (Optional)'}
+              <input
+                type="file"
+                name="profilePhoto"
+                id="profilePhoto"
+                onChange={onPhotoChange}
+                hidden
+              />
+            </Button>
+            <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 1 }}>
+              JPG, PNG, JPEG
+            </Typography>
+          </Box>
+
+          <div>
+            <Button
+              type="submit"
+              disabled={loading}
+              variant="contained"
+              fullWidth
+              sx={{ py: 1.5, mt: 2 }}
+            >
+              {loading ? <CircularProgress size={24} /> : 'Submit Application'}
+            </Button>
           </div>
-        )}
-
-        <div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:bg-gray-400"
-          >
-            {loading ? 'Submitting...' : 'Submit Application'}
-          </button>
-        </div>
-      </form>
-    </div>
+        </Box>
+      </Paper>
+    </Container>
   );
 }
 
 export default ApplyJobPage;
+
